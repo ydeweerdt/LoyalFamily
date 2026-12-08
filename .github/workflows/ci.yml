@@ -45,8 +45,12 @@ jobs:
           docker run --rm loyalfamily-prod-deps npm audit --omit=dev --audit-level=high
 
       - name: runtime image scan
+        # v0.36.0 is the newest trivy-action release; the scanner version is a
+        # separate input whose default is stuck at v0.70.0, so pin it explicitly
+        # (alpine 3.25 needs a recent Trivy for its vulnerability DB).
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
+          version: 'v0.77.0'
           image-ref: loyalfamily:latest
           severity: CRITICAL,HIGH
           ignore-unfixed: true
