@@ -37,7 +37,9 @@ test('camera scan reads an EAN-13 into the add-card form', async ({ page }) => {
 			};
 			draw();
 			setInterval(draw, 100); // captureStream only advances while the canvas is redrawn
-			release(c.captureStream(15));
+			// the scanner closes itself on the first read, so an instant stream made the
+			// "dialog is visible" check a coin flip. Hold the camera off long enough to see it.
+			setTimeout(() => release(c.captureStream(15)), 1500);
 		};
 		img.src = 'data:image/svg+xml;base64,' + btoa(svg);
 	}, { svg });

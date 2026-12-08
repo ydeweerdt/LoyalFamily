@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { spawn, type ChildProcess } from 'node:child_process';
+import { rmSync } from 'node:fs';
 
 /**
  * Server-down behaviour: the phone is online but the server is unreachable
@@ -9,13 +10,14 @@ import { spawn, type ChildProcess } from 'node:child_process';
  */
 const PORT = 4273;
 const URL = `http://localhost:${PORT}`;
+const DATA_DIR = '/tmp/loyalfamily-e2e-down';
 
 function startServer(args: string[]): ChildProcess {
 	return spawn('node', args, {
 		env: {
 			...process.env,
 			PORT: String(PORT),
-			DATA_DIR: '/tmp/loyalfamily-e2e-down',
+			DATA_DIR,
 			COOKIE_SECRET: 'e2e-secret-0000000000000000000000000000'
 		},
 		stdio: 'ignore'
@@ -23,6 +25,9 @@ function startServer(args: string[]): ChildProcess {
 }
 
 test('server down (refused + 502) → app shell + logged-in state served from the service worker', async ({ browser }) => {
+	// this instance has its own DB, so the config's cleanup does not cover it:
+	// a leftover DB here means "registration is closed" and the first-admin flow dies.
+	rmSync(DATA_DIR, { recursive: true, force: true });
 	let srv = startServer(['build/index.js']);
 	await new Promise((r) => setTimeout(r, 2000));
 
