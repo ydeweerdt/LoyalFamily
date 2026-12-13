@@ -3,7 +3,7 @@
 
 # Digest-pinned: a mutable tag could be republished under us. Dependabot bumps
 # these (see .github/dependabot.yml).
-FROM node:26-alpine@sha256:454d0b047f8c94058fee4e5c4c05c6ff84eb61989321c334cbb6f343f295a9eb AS base
+FROM node:26-alpine@sha256:86e5f875d14818ce8131f24a3e8936c20694140045b8f03b645e60534852424e AS base
 WORKDIR /app
 
 # ---- deps: full install (incl. dev toolchain for build/test stages) ----
@@ -51,7 +51,7 @@ COPY package.json package-lock.json ./
 RUN npm ci --omit=dev --ignore-scripts
 
 # ---- runtime: minimal shipped image ----
-FROM node:26-alpine@sha256:454d0b047f8c94058fee4e5c4c05c6ff84eb61989321c334cbb6f343f295a9eb AS runtime
+FROM node:26-alpine@sha256:86e5f875d14818ce8131f24a3e8936c20694140045b8f03b645e60534852424e AS runtime
 ENV NODE_ENV=production
 ENV PORT=8080
 ENV DATA_DIR=/data
