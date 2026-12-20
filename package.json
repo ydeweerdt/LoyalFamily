@@ -15,23 +15,23 @@
   },
   "dependencies": {
     "@node-rs/argon2": "^2.0.2",
-    "@sveltejs/kit": "^3.4.1",
+    "@sveltejs/kit": "^3.5.3",
     "better-sqlite3": "^13.2.0",
-    "svelte": "^5.60.0"
+    "svelte": "^5.61.1"
   },
   "devDependencies": {
-    "@playwright/test": "1.65.2",
-    "@sveltejs/adapter-node": "^6.0.6",
+    "@playwright/test": "1.66.0",
+    "@sveltejs/adapter-node": "^6.0.7",
     "@sveltejs/vite-plugin-svelte": "^7.3.3",
     "@types/better-sqlite3": "^9.6.0",
     "@types/jsbarcode": "^3.12.3",
     "@types/jsdom": "^30.0.0",
     "@zxing/library": "^0.23.0",
     "jsbarcode": "^3.12.1",
-    "jsdom": "^31.0.1",
-    "svelte-check": "^4.7.9",
+    "jsdom": "^31.3.0",
+    "svelte-check": "^4.8.1",
     "typescript": "^6.0.3",
-    "vite": "^8.4.1",
+    "vite": "^8.4.4",
     "vitest": "^5.1.2"
   }
 }
