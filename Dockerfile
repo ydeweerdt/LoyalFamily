@@ -52,6 +52,10 @@ RUN npm ci --omit=dev --ignore-scripts
 
 # ---- runtime: minimal shipped image ----
 FROM node:26-alpine@sha256:454d0b047f8c94058fee4e5c4c05c6ff84eb61989321c334cbb6f343f295a9eb AS runtime
+# The pinned base ships busybox 1.38.0-r9; HIGH CVEs (e.g. CVE-2026-124747) are
+# fixed in the Alpine 3.25 repo (r12+) but the base image hasn't been rebuilt.
+# Trivy scans what ships, so upgrade at build time — self-heals for future OS CVEs.
+RUN apk upgrade --no-cache
 ENV NODE_ENV=production
 ENV PORT=8080
 ENV DATA_DIR=/data
