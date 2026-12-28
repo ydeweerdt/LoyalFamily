@@ -157,6 +157,10 @@
 		flex: 1;
 		width: 100%;
 		object-fit: cover;
+		/* replaced flex item: min-height:auto = width x aspect ratio (960px at
+		   1280w), which would push the controls out of the fixed overlay and make
+		   them unclickable. 0 lets it shrink; cover crops instead. */
+		min-height: 0;
 	}
 	.back {
 		position: absolute;
