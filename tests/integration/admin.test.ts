@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { resetDb } from '$lib/server/db';
-import { createUser, findByUsername, getUser } from '$lib/server/users';
+import { countAdmins, createUser, findByUsername, getUser } from '$lib/server/users';
 import { createSessionToken } from '$lib/server/sessions';
 import { createCardHandler, cardsListHandler } from '$lib/server/card_handlers';
 import {
@@ -156,6 +156,19 @@ describe('admin user management (REQUIREMENTS §7)', () => {
 		expect((await setRoleHandler(req(admin, 'PUT', `/api/admin/users/${admin}`, { role: 'user' }), admin)).status).toBe(400);
 		// deleting the only remaining admin → blocked
 		expect((await deleteUserHandler(req(admin, 'DELETE', `/api/admin/users/${admin}`), admin)).status).toBe(400);
+	});
+
+	it('two admins racing to demote/delete each other never leaves zero admins (#25)', async () => {
+		await setRoleHandler(req(admin, 'PUT', `/api/admin/users/${alice}`, { role: 'admin' }), alice);
+
+		// only setRoleHandler can interleave at all (it awaits the body); the delete
+		// handler is fully synchronous and the event loop serialises it anyway
+		const [demote, deleted] = await Promise.all([
+			setRoleHandler(req(admin, 'PUT', `/api/admin/users/${alice}`, { role: 'user' }), alice),
+			setRoleHandler(req(alice, 'PUT', `/api/admin/users/${admin}`, { role: 'user' }), admin)
+		]);
+		expect([demote.status, deleted.status].sort()).toEqual([200, 400]);
+		expect(countAdmins()).toBe(1);
 	});
 
 	it('admin cannot delete their own account; can delete others', async () => {

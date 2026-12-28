@@ -19,6 +19,7 @@ import {
 import { createInvite, getInviteByToken, listInvites, redeemInvite, revokeInvite } from './invites';
 import { db } from './db';
 import { validDisplayName, validPassword, validUsername } from '$lib/domain/validation';
+import { canRemoveOrDemoteAdmin } from '$lib/domain/permissions';
 
 /* ---------- join (public, invite-token gated) ---------- */
 
@@ -110,11 +111,15 @@ export async function setRoleHandler(request: Request, id: string): Promise<Resp
 	const target = getUser(id);
 	if (!target) return error('user not found', 404);
 
-	// last-admin guard (REQUIREMENTS §7): never leave the instance without an admin
-	if (target.role === 'admin' && role === 'user' && countAdmins() <= 1) {
-		return error('cannot demote the last admin', 400);
-	}
-	setUserRole(id, role);
+	// last-admin guard (REQUIREMENTS §7): never leave the instance without an admin.
+	// Check and write share one transaction (#25) and the rule lives in the domain
+	// helper (#33), so a concurrent demote/delete can never slip between the two.
+	const lastAdmin = db().transaction(() => {
+		if (target.role === 'admin' && role === 'user' && !canRemoveOrDemoteAdmin(countAdmins())) return true;
+		setUserRole(id, role);
+		return false;
+	})();
+	if (lastAdmin) return error('cannot demote the last admin', 400);
 	return json(toPublicUser(getUser(id)!));
 }
 
@@ -135,9 +140,14 @@ export function deleteUserHandler(request: Request, id: string): Response {
 
 	const target = getUser(id);
 	if (!target) return error('user not found', 404);
-	if (target.role === 'admin' && countAdmins() <= 1) return error('cannot delete the last admin', 400);
 
-	deleteUser(id, r.user.id);
+	// last-admin guard, same transaction pattern as setRoleHandler (#25/#33)
+	const lastAdmin = db().transaction(() => {
+		if (target.role === 'admin' && !canRemoveOrDemoteAdmin(countAdmins())) return true;
+		deleteUser(id, r.user.id);
+		return false;
+	})();
+	if (lastAdmin) return error('cannot delete the last admin', 400);
 	return json({ ok: true });
 }
 
