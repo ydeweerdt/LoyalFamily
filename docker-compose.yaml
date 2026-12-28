@@ -18,6 +18,12 @@ services:
       TZ: Europe/Brussels
     volumes:
       - loyalfamily-data:/data
+    # Hardening (#34): nothing but /data is writable, no capabilities,
+    # no setuid escalation. The app writes only to DATA_DIR (/data).
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
     restart: unless-stopped
 
 volumes:
