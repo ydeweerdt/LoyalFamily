@@ -6,8 +6,10 @@ import {
 	createCardHandler,
 	cardsListHandler,
 	deleteCardHandler,
-	updateCardHandler
+	updateCardHandler,
+	exportHandler
 } from '$lib/server/card_handlers';
+import { meHandler } from '$lib/server/handlers';
 
 let alice: string, bob: string, admin: string;
 
@@ -132,5 +134,16 @@ describe('card CRUD + permissions (REQUIREMENTS §7)', () => {
 		expect((await createCardHandler(anon('/api/cards', 'POST'))).status).toBe(401);
 		expect((await updateCardHandler(anon('/api/cards/x', 'PUT'), 'x')).status).toBe(401);
 		expect((await deleteCardHandler(anon('/api/cards/x', 'DELETE'), 'x')).status).toBe(401);
+	});
+
+	it('authenticated GETs are no-store so caches cannot leak them to the next user (issue #26)', async () => {
+		for (const res of [
+			await cardsListHandler(asReq(alice, 'GET', '/api/cards')),
+			await meHandler(asReq(alice, 'GET', '/api/me')),
+			await exportHandler(asReq(alice, 'GET', '/api/export'))
+		]) {
+			expect(res.status).toBe(200);
+			expect(res.headers.get('cache-control')).toBe('no-store');
+		}
 	});
 });

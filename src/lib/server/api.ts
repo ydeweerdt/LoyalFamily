@@ -5,7 +5,9 @@ import type { PublicUser } from '$lib/types';
 export function json(data: unknown, status = 200, headers?: Record<string, string>): Response {
 	return new Response(JSON.stringify(data), {
 		status,
-		headers: { 'content-type': 'application/json', ...headers }
+		// no-store by default: every response is per-session API data (issue #26) —
+		// a browser cache must never serve one user's response to the next login
+		headers: { 'content-type': 'application/json', 'cache-control': 'no-store', ...headers }
 	});
 }
 
