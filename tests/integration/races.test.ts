@@ -49,4 +49,31 @@ describe('races (REQUIREMENTS §7: first admin is unique, invites are single-use
 		expect(usernames().filter((n) => n === 'bob' || n === 'carol').length).toBe(1);
 		expect(countUsers()).toBe(2); // root + exactly one member
 	});
+
+	it('two invites, same username: the loser gets 409 and a usable invite (issue #31)', async () => {
+		const admin = createUser({ username: 'root', displayName: 'Root', passwordHash: 'x', role: 'admin' }).id;
+		const createInvite = async () => {
+			const res = await createInviteHandler(
+				new Request('http://localhost/api/admin/invites', {
+					method: 'POST',
+					headers: { 'content-type': 'application/json', cookie: `session=${createSessionToken(admin, 0)}` }
+				})
+			);
+			return ((await res.json()) as { token: string }).token;
+		};
+		const [tokenA, tokenB] = [await createInvite(), await createInvite()];
+
+		const join = (token: string, u: string) =>
+			joinHandler(jsonReq('/api/join', { token, username: u, display_name: u, password: 'longenough1' }));
+		// both pass the pre-check (the argon2 gap); the loser hits the UNIQUE constraint
+		const res = await Promise.all([join(tokenA, 'bob'), join(tokenB, 'bob')]);
+
+		expect(res.map((r) => r.status).sort((a, b) => a - b)).toEqual([201, 409]);
+		expect(usernames().filter((n) => n === 'bob')).toHaveLength(1);
+
+		// the rolled-back invite survives: the loser can retry with another name
+		const loserToken = res[0].status === 201 ? tokenB : tokenA;
+		expect((await join(loserToken, 'carol')).status).toBe(201);
+		expect(usernames().sort()).toEqual(['bob', 'carol', 'root']);
+	});
 });

@@ -62,6 +62,10 @@ export async function joinHandler(request: Request): Promise<Response> {
 		return json(user, 201, { 'set-cookie': sessionCookieHeader(createSessionToken(user.id, 0)) }); // new user: token_version 0
 	} catch (e) {
 		if (e instanceof InviteAlreadyRedeemed) return error('this invite link has already been used', 400);
+		// lost a username race (issue #31): the pre-check above ran before the
+		// argon2 hash, so a concurrent join can win the UNIQUE insert. The
+		// transaction rolled back — this invite is still valid for a retry.
+		if ((e as { code?: string }).code === 'SQLITE_CONSTRAINT_UNIQUE') return error('username is taken', 409);
 		throw e;
 	}
 }
