@@ -45,9 +45,52 @@ export function requireAdmin(
 	return { user: r.user };
 }
 
-export async function parseJsonBody(request: Request): Promise<Record<string, unknown> | null> {
+/** Body-size caps (issue #29): reject oversized payloads before buffering them. */
+export const MAX_JSON_BODY = 8 * 1024;
+export const MAX_IMPORT_BODY = 2 * 1024 * 1024;
+
+/**
+ * Reads the request body as text, refusing anything over maxBytes. Returns null
+ * when the cap is exceeded. The cap is enforced while streaming, so a missing or
+ * lying Content-Length cannot slip a huge body through.
+ */
+export async function readCappedBody(request: Request, maxBytes: number): Promise<string | null> {
+	const declared = Number(request.headers.get('content-length'));
+	if (Number.isFinite(declared) && declared > maxBytes) return null;
+	if (!request.body) return '';
+	const reader = request.body.getReader();
+	const chunks: Uint8Array[] = [];
+	let total = 0;
+	for (;;) {
+		const { done, value } = await reader.read();
+		if (done) break;
+		total += value.byteLength;
+		if (total > maxBytes) {
+			await reader.cancel();
+			return null;
+		}
+		chunks.push(value);
+	}
+	const buf = new Uint8Array(total);
+	let off = 0;
+	for (const c of chunks) {
+		buf.set(c, off);
+		off += c.byteLength;
+	}
+	return new TextDecoder().decode(buf);
+}
+
+/** Parses a JSON body, or null when invalid, or 'oversized' when over MAX_JSON_BODY. */
+export async function parseJsonBody(request: Request): Promise<Record<string, unknown> | 'oversized' | null> {
+	let raw: string | null;
 	try {
-		const body = await request.json();
+		raw = await readCappedBody(request, MAX_JSON_BODY);
+	} catch {
+		return null;
+	}
+	if (raw === null) return 'oversized';
+	try {
+		const body = JSON.parse(raw);
 		if (body && typeof body === 'object') return body as Record<string, unknown>;
 		return null;
 	} catch {

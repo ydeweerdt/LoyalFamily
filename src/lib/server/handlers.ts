@@ -14,6 +14,7 @@ import { validDisplayName, validPassword, validUsername } from '$lib/domain/vali
  */
 export async function registerHandler(request: Request): Promise<Response> {
 	const body = await parseJsonBody(request);
+	if (body === 'oversized') return error('request body too large', 413);
 	if (!body) return error('invalid request body', 400);
 
 	const { username, display_name, password } = body;
@@ -41,6 +42,7 @@ export async function registerHandler(request: Request): Promise<Response> {
 
 export async function loginHandler(request: Request, clientAddress = ''): Promise<Response> {
 	const body = await parseJsonBody(request);
+	if (body === 'oversized') return error('request body too large', 413);
 	if (!body || typeof body.username !== 'string' || typeof body.password !== 'string') {
 		return error('username and password are required', 400);
 	}

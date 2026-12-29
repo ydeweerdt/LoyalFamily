@@ -130,12 +130,16 @@ Caddy reverse proxy example:
 
 ```
 loyalfamily.example.net {
+    request_body {
+        max_size 2MB          # match the app's import cap; bigger uploads are rejected anyway
+    }
     reverse_proxy localhost:3000
 }
 ```
 
 (nginx: proxy_pass to `http://localhost:3000` with the usual
-`proxy_set_header X-Forwarded-Proto $scheme`. Note the app itself does not read
+`proxy_set_header X-Forwarded-Proto $scheme` and `client_max_body_size 2m;` to
+match the app's 2 MB import cap. Note the app itself does not read
 `X-Forwarded-Proto` — cookie security follows `PUBLIC_URL`.)
 
 The app ships one limiter of its own: 5 failed logins (or failed password changes)

@@ -4,6 +4,7 @@ import { resetDb } from '$lib/server/db';
 import { createUser } from '$lib/server/users';
 import { createSessionToken } from '$lib/server/sessions';
 import { exportHandler, importHandler, cardsListHandler } from '$lib/server/card_handlers';
+import { loginHandler } from '$lib/server/handlers';
 
 let alice: string, bob: string;
 
@@ -58,6 +59,28 @@ describe('import API (REQUIREMENTS §8)', () => {
 	it('requires authentication', async () => {
 		expect((await importHandler(req(null, 'POST', '/api/import', loyalFixture))).status).toBe(401);
 		expect((await exportHandler(req(null, 'GET', '/api/export'))).status).toBe(401);
+	});
+
+	it('rejects oversized bodies with 413 before reading them (issue #29)', async () => {
+		// import: 2 MB cap, enforced while streaming — no Content-Length is sent
+		const stream = new ReadableStream({
+			start(c) {
+				c.enqueue(new Uint8Array(2 * 1024 * 1024 + 1));
+				c.close();
+			}
+		});
+		const res = await importHandler(
+			new Request(
+				'http://localhost/api/import',
+				// undici requires duplex: 'half' for stream bodies; the DOM lib's RequestInit lacks it
+				{ method: 'POST', headers: { cookie: `session=${createSessionToken(alice, 0)}` }, body: stream, duplex: 'half' } as RequestInit
+			)
+		);
+		expect(res.status).toBe(413);
+
+		// JSON writes: 8 KB cap (Content-Length path)
+		const hugeJson = JSON.stringify({ username: 'alice', password: 'x'.repeat(16 * 1024) });
+		expect((await loginHandler(req(alice, 'POST', '/api/login', hugeJson))).status).toBe(413);
 	});
 });
 

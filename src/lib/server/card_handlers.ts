@@ -2,7 +2,7 @@
  * Card CRUD handlers — plain (Request, params) => Response, permission rules
  * enforced server-side via the pure domain layer (REQUIREMENTS §7).
  */
-import { error, json, parseJsonBody, requireUser } from './api';
+import { error, json, MAX_IMPORT_BODY, parseJsonBody, readCappedBody, requireUser } from './api';
 import { getBrand } from '$lib/brands';
 import { canDelete, canEdit } from '$lib/domain/permissions';
 import {
@@ -30,6 +30,7 @@ export async function createCardHandler(request: Request): Promise<Response> {
 	if (unauthorized) return unauthorized;
 
 	const body = await parseJsonBody(request);
+	if (body === 'oversized') return error('request body too large', 413);
 	if (!body) return error('invalid request body', 400);
 
 	const { id, brand_id, name, color, barcode_value, symbology, visibility, comment } = body;
@@ -71,6 +72,7 @@ export async function updateCardHandler(request: Request, id: string): Promise<R
 	if (!canEdit(user, card)) return error('only the owner can edit this card', 403);
 
 	const body = await parseJsonBody(request);
+	if (body === 'oversized') return error('request body too large', 413);
 	if (!body) return error('invalid request body', 400);
 
 	const patch: CardPatch = {};
@@ -146,7 +148,8 @@ export async function importHandler(request: Request): Promise<Response> {
 	const { user, unauthorized } = requireUser(request);
 	if (unauthorized) return unauthorized;
 
-	const raw = await request.text();
+	const raw = await readCappedBody(request, MAX_IMPORT_BODY);
+	if (raw === null) return error('import file too large (2 MB limit)', 413);
 	let result;
 	try {
 		// accept either the JSON document itself or it wrapped as a string body

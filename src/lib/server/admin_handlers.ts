@@ -27,6 +27,7 @@ class InviteAlreadyRedeemed extends Error {}
 
 export async function joinHandler(request: Request): Promise<Response> {
 	const body = await parseJsonBody(request);
+	if (body === 'oversized') return error('request body too large', 413);
 	if (!body || typeof body.token !== 'string') return error('invite token is required', 400);
 	const token = body.token;
 
@@ -105,6 +106,7 @@ export async function setRoleHandler(request: Request, id: string): Promise<Resp
 	const r = requireAdmin(request);
 	if (r.denied) return r.denied;
 	const body = await parseJsonBody(request);
+	if (body === 'oversized') return error('request body too large', 413);
 	const role = body?.role;
 	if (role !== 'admin' && role !== 'user') return error("role must be 'admin' or 'user'", 400);
 
@@ -127,6 +129,7 @@ export async function adminResetPasswordHandler(request: Request, id: string): P
 	const r = requireAdmin(request);
 	if (r.denied) return r.denied;
 	const body = await parseJsonBody(request);
+	if (body === 'oversized') return error('request body too large', 413);
 	if (!validPassword(body?.password)) return error('password must be at least 8 characters', 400);
 	if (!getUser(id)) return error('user not found', 404);
 	setPasswordHash(id, await hashPassword(String(body!.password)));
@@ -157,6 +160,7 @@ export async function changePasswordHandler(request: Request, clientAddress = ''
 	const r = requireUser(request);
 	if (r.unauthorized) return r.unauthorized;
 	const body = await parseJsonBody(request);
+	if (body === 'oversized') return error('request body too large', 413);
 	if (!body || typeof body.current_password !== 'string' || !validPassword(body.new_password)) {
 		return error('current_password and new_password (≥8 chars) are required', 400);
 	}
