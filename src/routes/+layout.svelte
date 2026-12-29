@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { loadCards } from '$lib/stores/cards';
+	import { clearCards, loadCards } from '$lib/stores/cards';
 	import { logout, refreshSession, session } from '$lib/stores/session';
 	import { initLang, t } from '$lib/i18n.svelte';
 	import Icon from '$lib/components/Icon.svelte';
@@ -51,7 +51,7 @@
 						<a href="/admin" onclick={() => (menuOpen = false)}>{t('admin')}</a>
 					{/if}
 					<a href="/settings" onclick={() => (menuOpen = false)}>{t('settings')}</a>
-					<button class="menu-item" onclick={() => { menuOpen = false; logout(); }}>{t('sign_out')}</button>
+					<button class="menu-item" onclick={async () => { menuOpen = false; await clearCards(); await logout(); }}>{t('sign_out')}</button>
 				</div>
 			{/if}
 		{:else}

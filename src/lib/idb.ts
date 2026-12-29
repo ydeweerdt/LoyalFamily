@@ -48,6 +48,28 @@ export async function cacheCards(cards: Card[]): Promise<void> {
 	}
 }
 
+/**
+ * Wipe the card cache and the mutation queue (issue #24): on logout the next
+ * user of this browser must not inherit the previous user's cards or pending
+ * writes.
+ */
+export async function clearCache(): Promise<void> {
+	if (!available()) return;
+	try {
+		const db = await openDb();
+		await new Promise<void>((resolve, reject) => {
+			const tx = db.transaction([STORE, QUEUE], 'readwrite');
+			tx.objectStore(STORE).clear();
+			tx.objectStore(QUEUE).clear();
+			tx.oncomplete = () => resolve();
+			tx.onerror = () => reject(tx.error);
+		});
+		db.close();
+	} catch {
+		/* best-effort, like the rest of the cache layer */
+	}
+}
+
 export async function getCachedCards(): Promise<Card[]> {
 	if (!available()) return [];
 	try {

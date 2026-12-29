@@ -7,7 +7,7 @@
  * Server rejects an op for good (4xx) → op dropped + `failed` count shown in the UI.
  */
 import { derived, get, writable } from 'svelte/store';
-import { cacheCards, enqueueOp, getCachedCards, getQueuedOps, removeQueuedOps } from '$lib/idb';
+import { cacheCards, clearCache, enqueueOp, getCachedCards, getQueuedOps, removeQueuedOps } from '$lib/idb';
 import { buildTiles } from '$lib/domain/cards';
 import { flushQueue, type CoalescedOp, type QueuedOp } from '$lib/sync';
 import { uuid } from '$lib/domain/uuid';
@@ -158,6 +158,19 @@ export async function removeCard(id: string): Promise<void> {
 		{ id: uuid(), card_id: id, op: 'delete', payload: {}, ts: Date.now() },
 		(list) => list.filter((c) => c.id !== id)
 	);
+}
+
+/**
+ * Logout (issue #24): drop this user's cards, the IndexedDB mirror and the
+ * mutation queue, so the next user of this browser never sees them — not even
+ * via the offline pull-failure path in syncNow().
+ */
+export async function clearCards(): Promise<void> {
+	cards.set([]);
+	pending.set(0);
+	failed.set(0);
+	offline.set(false);
+	await clearCache();
 }
 
 export async function loadCards(): Promise<void> {
