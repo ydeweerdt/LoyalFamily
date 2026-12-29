@@ -1,10 +1,11 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import fs from 'node:fs';
 import { resetDb } from '$lib/server/db';
 import { createUser } from '$lib/server/users';
 import { createSessionToken } from '$lib/server/sessions';
 import { exportHandler, importHandler, cardsListHandler } from '$lib/server/card_handlers';
 import { loginHandler } from '$lib/server/handlers';
+import * as cardsModule from '$lib/server/cards';
 
 let alice: string, bob: string;
 
@@ -81,6 +82,57 @@ describe('import API (REQUIREMENTS §8)', () => {
 		// JSON writes: 8 KB cap (Content-Length path)
 		const hugeJson = JSON.stringify({ username: 'alice', password: 'x'.repeat(16 * 1024) });
 		expect((await loginHandler(req(alice, 'POST', '/api/login', hugeJson))).status).toBe(413);
+	});
+
+	it('skips cards that POST /api/cards would reject (issue #30)', async () => {
+		const good = { barcode_value: '5401111111118', symbology: 'EAN_13', color: '#000000' };
+		const file = JSON.stringify({
+			format: 'loyalfamily-json-v1',
+			cards: [
+				{ id: crypto.randomUUID(), name: 'Good', ...good },
+				{ id: crypto.randomUUID(), name: 'x'.repeat(1000), ...good },
+				{ id: crypto.randomUUID(), name: 'Big comment', ...good, comment: 'x'.repeat(1000) },
+				{ id: crypto.randomUUID(), name: 'No brand', ...good, brand_id: 'nosuchbrand' },
+				{ id: crypto.randomUUID(), name: 'Wrong symbology', barcode_value: '123456789012', symbology: 'EAN_13', color: '#000000' }
+			]
+		});
+		const res = await importHandler(req(alice, 'POST', '/api/import', file));
+		expect(res.status).toBe(200);
+		const out = await res.json();
+		expect(out.imported).toBe(1);
+		expect(out.skipped.map((s: { reason: string }) => s.reason)).toEqual([
+			'name must be 1-64 chars',
+			'comment max 200 chars',
+			'unknown brand_id',
+			'EAN_13 needs exactly 13 digits (12-digit codes are UPC_A)'
+		]);
+	});
+
+	it('a mid-file DB failure rolls the whole import back (issue #32)', async () => {
+		const file = JSON.stringify({
+			format: 'loyalfamily-json-v1',
+			cards: Array.from({ length: 5 }, () => ({
+				id: crypto.randomUUID(),
+				name: 'Card',
+				barcode_value: '5401111111118',
+				symbology: 'EAN_13',
+				color: '#000000'
+			}))
+		});
+		const realInsert = cardsModule.insertCard;
+		let calls = 0;
+		const spy = vi.spyOn(cardsModule, 'insertCard').mockImplementation((input) => {
+			if (calls++ === 2) throw new Error('disk full'); // fail on the 3rd of 5
+			return realInsert(input);
+		});
+		try {
+			await expect(importHandler(req(alice, 'POST', '/api/import', file))).rejects.toThrow('disk full');
+			// nothing persisted: the two successful inserts rolled back with the rest
+			const pulled = (await (await cardsListHandler(req(alice, 'GET', '/api/cards'))).json()).cards;
+			expect(pulled).toHaveLength(0);
+		} finally {
+			spy.mockRestore();
+		}
 	});
 });
 

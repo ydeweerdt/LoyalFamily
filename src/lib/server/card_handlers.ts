@@ -16,6 +16,7 @@ import {
 	symbologyValueError
 } from '$lib/domain/validation';
 import { getCard, insertCard, listOwnedCards, listVisibleCards, softDeleteCard, updateCard, SYMBOLOGIES } from './cards';
+import { db } from './db';
 import type { CardPatch } from './cards';
 import { EXPORT_FORMAT, ParseError, parseExport } from '$lib/domain/import';
 
@@ -169,22 +170,27 @@ export async function importHandler(request: Request): Promise<Response> {
 		return error(result.skipped.length ? 'no importable cards in file' : 'file contains no cards', 400);
 	}
 
-	let imported = 0;
-	for (const c of result.cards) {
-		let id = c.id;
-		if (getCard(id)) id = crypto.randomUUID(); // collision with existing card → fresh id, never abort
-		insertCard({
-			id,
-			owner_id: user.id, // imported cards belong to the importer
-			brand_id: c.brand_id,
-			name: c.name,
-			color: c.color,
-			barcode_value: c.barcode_value,
-			symbology: c.symbology,
-			visibility: c.visibility,
-			comment: c.comment
-		});
-		imported++;
-	}
+	// One transaction (issue #32): a mid-file failure (disk full, constraint)
+	// rolls everything back — no partial import, no duplicates on retry.
+	const imported = db().transaction(() => {
+		let n = 0;
+		for (const c of result.cards) {
+			let id = c.id;
+			if (getCard(id)) id = crypto.randomUUID(); // collision with existing card → fresh id, never abort
+			insertCard({
+				id,
+				owner_id: user.id, // imported cards belong to the importer
+				brand_id: c.brand_id,
+				name: c.name,
+				color: c.color,
+				barcode_value: c.barcode_value,
+				symbology: c.symbology,
+				visibility: c.visibility,
+				comment: c.comment
+			});
+			n++;
+		}
+		return n;
+	})();
 	return json({ imported, skipped: result.skipped, source: result.source }, 200);
 }

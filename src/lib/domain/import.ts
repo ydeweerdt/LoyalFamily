@@ -5,7 +5,16 @@
  * /api/export produces, so every backup is re-importable. Forgiving per card:
  * a bad entry is skipped with a reason instead of failing the whole file.
  */
-import { validColor, validBarcodeValue, validUuid, validVisibility } from '$lib/domain/validation';
+import {
+	validColor,
+	validBarcodeValue,
+	validUuid,
+	validVisibility,
+	validDisplayName,
+	validComment,
+	symbologyValueError
+} from '$lib/domain/validation';
+import { getBrand } from '$lib/brands';
 import { uuid } from '$lib/domain/uuid';
 import { SYMBOLOGIES, type Card } from '$lib/types';
 
@@ -61,10 +70,20 @@ function parseCanonicalList(list: unknown[]): Omit<ParseResult, 'source'> {
 		if (!raw || typeof raw !== 'object') return void skipped.push({ index, reason: 'not an object' });
 		const c = raw as Record<string, unknown>;
 		if (!validBarcodeValue(c.barcode_value)) return void skipped.push({ index, reason: 'missing or invalid barcode_value' });
+		// Same rules as POST /api/cards (issue #30): a backup must not smuggle in
+		// values the API rejects — per card, skipped with a reason.
+		if (typeof c.name === 'string' && c.name.trim().length > 0 && !validDisplayName(c.name))
+			return void skipped.push({ index, reason: 'name must be 1-64 chars' });
+		if (c.comment !== undefined && c.comment !== null && !validComment(c.comment))
+			return void skipped.push({ index, reason: 'comment max 200 chars' });
+		const brandId = typeof c.brand_id === 'string' ? c.brand_id : null;
+		if (brandId !== null && !getBrand(brandId)) return void skipped.push({ index, reason: 'unknown brand_id' });
 		const symbology = validSymb(c.symbology) ? c.symbology : guessSymbology(c.barcode_value);
+		const valueError = symbologyValueError(c.barcode_value, symbology);
+		if (valueError) return void skipped.push({ index, reason: valueError });
 		cards.push({
 			id: validUuid(c.id) ? c.id : uuid(),
-			brand_id: typeof c.brand_id === 'string' ? c.brand_id : null,
+			brand_id: brandId,
 			name: typeof c.name === 'string' && c.name.trim() ? c.name.trim() : 'Card',
 			color: validColor(c.color) ? c.color : DEFAULT_COLOR,
 			barcode_value: c.barcode_value,
