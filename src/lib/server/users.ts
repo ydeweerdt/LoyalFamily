@@ -24,6 +24,18 @@ export async function verifyPassword(hashStr: string, password: string): Promise
 	return verify(hashStr, password);
 }
 
+let dummyHash: string | null = null;
+
+/**
+ * Timing equaliser for login (issue #28): unknown usernames still pay one
+ * argon2 verification — against a lazily generated dummy hash with the same
+ * parameters — so response time does not reveal which accounts exist.
+ */
+export async function verifyAgainstDummy(password: string): Promise<boolean> {
+	dummyHash ??= await hashPassword(crypto.randomUUID());
+	return verify(dummyHash, password);
+}
+
 export function countUsers(): number {
 	return (db().prepare('SELECT COUNT(*) AS c FROM users').get() as { c: number }).c;
 }

@@ -75,6 +75,19 @@ describe('auth API (critical flow 1: register-first-admin → login → me)', ()
 		expect((await res.json()).error).toBe('invalid username or password');
 	});
 
+	it('login for an unknown user costs the same argon2 work as a known one (issue #28)', async () => {
+		const attempt = async (username: string) => {
+			const t0 = performance.now();
+			await login(jsonReq('/api/login', { username, password: 'wrong-password' }));
+			return performance.now() - t0;
+		};
+		await attempt('nobody'); // warm the lazily generated dummy hash
+		const unknown = await attempt('nobody');
+		const known = await attempt('alice');
+		// pre-fix, unknown users returned in ~1 ms (no argon2 at all); now both paths verify
+		expect(unknown).toBeGreaterThan(known * 0.5);
+	});
+
 	it('login works and issues a session cookie', async () => {
 		const res = await login(jsonReq('/api/login', { username: 'alice', password: 'wonderwall1' }));
 		expect(res.status).toBe(200);

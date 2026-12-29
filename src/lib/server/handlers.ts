@@ -3,7 +3,7 @@
  * +server.ts files are thin wrappers that re-export them as kit verbs.
  */
 import { error, json, parseJsonBody, requireUser, passwordThrottle, recordPasswordFailure, clearPasswordFailures } from './api';
-import { countUsers, createUser, hashPassword, findByUsername, toPublicUser, verifyPassword } from './users';
+import { countUsers, createUser, hashPassword, findByUsername, toPublicUser, verifyAgainstDummy, verifyPassword } from './users';
 import { createSessionToken, sessionCookieHeader } from './sessions';
 import { db } from './db';
 import { validDisplayName, validPassword, validUsername } from '$lib/domain/validation';
@@ -50,8 +50,12 @@ export async function loginHandler(request: Request, clientAddress = ''): Promis
 	const blocked = passwordThrottle(key);
 	if (blocked) return blocked;
 	const user = findByUsername(body.username);
-	// generic error: no user enumeration
-	if (!user || !(await verifyPassword(user.password_hash, body.password))) {
+	// generic error: no user enumeration — and unknown usernames still burn one
+	// argon2 verification so timing does not reveal which accounts exist (#28)
+	const valid = user
+		? await verifyPassword(user.password_hash, body.password)
+		: !(await verifyAgainstDummy(body.password));
+	if (!user || !valid) {
 		recordPasswordFailure(key);
 		return error('invalid username or password', 401);
 	}
